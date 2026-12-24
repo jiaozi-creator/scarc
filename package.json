@@ -1,0 +1,65 @@
+{
+  "name": "scarc",
+  "version": "0.4.3",
+  "description": "Compile coding agent mistakes into verified, self-healing SKILL.md packages with AST staleness detection, Knowledge Diff studio, native MCP server, and counterfactual worktree A/B evals.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "ai-agents",
+    "coding-agent",
+    "skills",
+    "skill-md",
+    "agentskills",
+    "claude-code",
+    "cursor",
+    "codex",
+    "gemini-cli",
+    "mcp",
+    "ast",
+    "developer-tools"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jiaozi-creator/scarc.git"
+  },
+  "homepage": "https://github.com/jiaozi-creator/scarc#readme",
+  "bugs": {
+    "url": "https://github.com/jiaozi-creator/scarc/issues"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "bin": {
+    "scarc": "./bin/scarc.mjs"
+  },
+  "files": [
+    "bin/",
+    "packages/",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "scarc": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts",
+    "setup": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts init",
+    "scan": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts scan",
+    "compile": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts compile",
+    "diff": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts diff",
+    "resolve": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts resolve",
+    "doctor": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts doctor",
+    "eval": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts eval",
+    "mcp": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts mcp",
+    "ui": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts ui",
+    "ui:demo": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts ui --demo",
+    "demo": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts demo",
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings=ExperimentalWarning --import tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "typescript": "^5.7.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "tsx": "^4.19.2"
+  }
+}

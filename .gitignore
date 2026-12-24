@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & local runtime state (never commit personal session databases or secrets)
+dist/
+.scarc/
+.scarc-demo/
+.agents/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# OS & logs
+*.log
+.DS_Store
+Thumbs.db
+coverage/

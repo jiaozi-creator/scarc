@@ -1,0 +1,49 @@
+{
+  "sessionId": "session-2026-12-21-db-pool",
+  "messages": [
+    {
+      "type": "user",
+      "timestamp": "2026-12-21T11:00:00Z",
+      "content": "Fix multi-tenant pgvector query filtering in src/db/query-builder.ts"
+    },
+    {
+      "type": "gemini",
+      "timestamp": "2026-12-21T11:00:25Z",
+      "content": "Running query tests first.",
+      "toolCalls": [
+        {
+          "name": "run_command",
+          "args": {
+            "command": "pnpm test src/db/query-builder.ts"
+          },
+          "status": "error",
+          "exitCode": 1,
+          "result": "AssertionError: buildPoolQuery leaked cross-tenant rows when tenantId filter was missing (exit code: 1)"
+        },
+        {
+          "name": "edit_file",
+          "args": {
+            "file_path": "src/db/query-builder.ts",
+            "change": "enforce tenantId check inside buildPoolQuery"
+          },
+          "status": "success",
+          "result": "Updated src/db/query-builder.ts"
+        },
+        {
+          "name": "run_command",
+          "args": {
+            "command": "pnpm test src/db/query-builder.ts"
+          },
+          "status": "success",
+          "exitCode": 0,
+          "result": "3 tests passed in buildPoolQuery (exit code: 0)"
+        }
+      ]
+    },
+    {
+      "type": "gemini",
+      "timestamp": "2026-12-21T11:01:00Z",
+      "content": "Fixed buildPoolQuery in src/db/query-builder.ts to enforce mandatory tenantId validation and push tenant_id = $1 directly into PostgreSQL SQL instead of post-filtering."
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>scarc Studio — Experience Compiler Workbench</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-badge">SCARC</span>
+        <div>
+          <div class="brand-title">scarc Studio</div>
+          <div id="project-label" class="brand-sub">Loading project...</div>
+        </div>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active" data-tab="conflicts">Knowledge Diff <span id="badge-conflicts" class="pill">0</span></button>
+        <button class="nav-item" data-tab="skills">Skill Studio <span id="badge-skills" class="pill">0</span></button>
+        <button class="nav-item" data-tab="episodes">Scar Traces <span id="badge-episodes" class="pill">0</span></button>
+        <button class="nav-item" data-tab="doctor">AST Doctor <span id="badge-doctor" class="pill">0</span></button>
+        <button class="nav-item" data-tab="evals">Eval Lab</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="hint-title">MCP Ready</div>
+        <code>scarc mcp --repo .</code>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div id="metrics-bar" class="metrics-bar"></div>
+        <button id="btn-refresh" class="btn btn-secondary">Refresh</button>
+      </header>
+      <section id="view-root" class="view-root"></section>
+    </main>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
