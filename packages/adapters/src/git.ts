@@ -60,17 +60,6 @@ export function loadGitFixSessions(repoRoot: string, maxCommits = 30): SessionRe
         content: subject,
         filePaths: files,
       },
-      {
-        id: `${sid}_2`,
-        source: 'git',
-        sessionId: sid,
-        timestamp: date || new Date().toISOString(),
-        kind: 'tool_result',
-        content: `Verified commit ${sha.slice(0, 8)} passed`,
-        exitCode: 0,
-        isError: false,
-        filePaths: files,
-      },
     ];
 
     sessions.push({

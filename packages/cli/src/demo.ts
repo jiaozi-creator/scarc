@@ -15,8 +15,8 @@ import {
   formatConflictTerminal,
 } from '../../compiler/src/index.js';
 import { formatDoctorTerminal, healSkillsFromDoctor, runDoctor } from '../../doctor/src/index.js';
-import { emitSkillPackage, emitTargetIndexes } from '../../emitters/src/index.js';
-import { formatEvalTerminal, runCounterfactualEval, saveEvalReportFiles } from '../../eval/src/index.js';
+import { syncPublication, review } from '../../emitters/src/index.js';
+import { formatEvalTerminal, runReplay, saveEvalReportFiles } from '../../eval/src/index.js';
 
 /**
  * End-to-end Week 1–4 demonstration pipeline inside `.scarc-demo/`.
@@ -24,11 +24,14 @@ import { formatEvalTerminal, runCounterfactualEval, saveEvalReportFiles } from '
 export async function runDemoPipeline(workspaceRoot: string): Promise<string> {
   const demoDir = path.join(workspaceRoot, '.scarc-demo');
   if (fs.existsSync(demoDir)) {
+    if (fs.lstatSync(demoDir).isSymbolicLink() || !fs.existsSync(path.join(demoDir, '.demo-generated')))
+      throw new Error('Existing .scarc-demo is not marked as disposable. Move it before running the demo.');
     fs.rmSync(demoDir, { recursive: true, force: true });
   }
   fs.mkdirSync(path.join(demoDir, 'src', 'db'), { recursive: true });
   fs.mkdirSync(path.join(demoDir, 'scripts'), { recursive: true });
 
+  fs.writeFileSync(path.join(demoDir, '.demo-generated'), 'Temporary synthetic workspace');
   // 1. Seed a tiny realistic TypeScript project + verification script
   fs.writeFileSync(
     path.join(demoDir, 'package.json'),
@@ -57,12 +60,11 @@ export async function runDemoPipeline(workspaceRoot: string): Promise<string> {
   fs.writeFileSync(
     path.join(demoDir, 'scripts', 'verify-http-rule.mjs'),
     `import fs from 'node:fs';
-if (process.env.SCARC_SKILL_INJECTED === '1' && fs.existsSync('.agents/skills')) {
-  console.log('Verified: pnpm + native fetch rule enforced.');
-  process.exit(0);
-}
-console.error('Baseline agent defaulted to deprecated npm + axios pattern.');
-process.exit(1);
+const dir = '.agents/skills';
+const files = fs.existsSync(dir) ? fs.readdirSync(dir).map(s => dir + '/' + s + '/SKILL.md') : [];
+const rules = files.filter(f => fs.existsSync(f)).map(f => fs.readFileSync(f, 'utf8'));
+const expected = process.argv[1].includes('http-rule') ? /pnpm.*fetch/i : /buildPoolQuery/i;
+process.exitCode = rules.some(rule => expected.test(rule)) ? 0 : 1;
 `,
     'utf8',
   );
@@ -70,17 +72,22 @@ process.exit(1);
   fs.writeFileSync(
     path.join(demoDir, 'scripts', 'verify-sql-pool.mjs'),
     `import fs from 'node:fs';
-if (process.env.SCARC_SKILL_INJECTED === '1') {
-  console.log('Verified: parameterized pg pool query passed.');
-  process.exit(0);
-}
-console.error('Baseline agent concatenated raw SQL string.');
-process.exit(1);
+const dir = '.agents/skills';
+const files = fs.existsSync(dir) ? fs.readdirSync(dir).map(s => dir + '/' + s + '/SKILL.md') : [];
+const rules = files.filter(f => fs.existsSync(f)).map(f => fs.readFileSync(f, 'utf8'));
+const expected = process.argv[1].includes('http-rule') ? /pnpm.*fetch/i : /buildPoolQuery/i;
+process.exitCode = rules.some(rule => expected.test(rule)) ? 0 : 1;
 `,
     'utf8',
   );
 
-  // Initialize git repo for genuine git worktree counterfactual eval
+  // A held-out, opt-in model task. No provider is contacted by demo itself.
+  const sample = path.join(demoDir, 'examples', 'agent');
+  fs.mkdirSync(sample, { recursive: true });
+  for (const name of ['task.json', 'defaults.cjs', 'accept.cjs']) {
+    fs.copyFileSync(new URL('../../../examples/agent/' + name, import.meta.url), path.join(sample, name));
+  }
+  // Initialize the disposable repository for replay and Agent worktrees.
   spawnSync('git', ['init'], { cwd: demoDir, encoding: 'utf8' });
   spawnSync('git', ['config', 'user.email', 'demo@scarc.dev'], { cwd: demoDir, encoding: 'utf8' });
   spawnSync('git', ['config', 'user.name', 'scarc Demo'], { cwd: demoDir, encoding: 'utf8' });
@@ -202,7 +209,7 @@ process.exit(1);
         updatedAt: now,
         events: [
           {
-            id: 'e10',
+            id: 'e10', toolCallId: 'check-01',
             source: 'cursor',
             sessionId: 'sess-db-pool',
             timestamp: now,
@@ -213,7 +220,7 @@ process.exit(1);
             filePaths: ['src/db/pool.ts'],
           },
           {
-            id: 'e11',
+            id: 'e11', toolCallId: 'check-01',
             source: 'cursor',
             sessionId: 'sess-db-pool',
             timestamp: now,
@@ -225,7 +232,7 @@ process.exit(1);
             filePaths: ['src/db/pool.ts'],
           },
           {
-            id: 'e12',
+            id: 'e12', toolCallId: 'edit-02',
             source: 'cursor',
             sessionId: 'sess-db-pool',
             timestamp: now,
@@ -235,7 +242,15 @@ process.exit(1);
             filePaths: ['src/db/pool.ts'],
           },
           {
-            id: 'e13',
+            id: 'edit-result', toolCallId: 'edit-02', source: 'cursor', sessionId: 'sess-db-pool',
+            timestamp: now, kind: 'tool_result', content: 'Patch applied', exitCode: 0,
+          },
+          {
+            id: 'rerun', toolCallId: 'check-03', source: 'cursor', sessionId: 'sess-db-pool', timestamp: now,
+            kind: 'tool_call', toolName: 'bash', content: 'rerun', command: 'node scripts/verify-sql-pool.mjs',
+          },
+          {
+            id: 'e13', toolCallId: 'check-03',
             source: 'cursor',
             sessionId: 'sess-db-pool',
             timestamp: now,
@@ -291,11 +306,10 @@ process.exit(1);
         store.upsertConflict(resolved.conflict);
         store.upsertSkill(resolved.oldSkill);
         store.upsertSkill(resolved.newSkill);
-        emitSkillPackage(resolved.oldSkill, demoDir, config.skillsDir, config.maxSkillLines);
-        emitSkillPackage(resolved.newSkill, demoDir, config.skillsDir, config.maxSkillLines);
       }
     }
-    emitTargetIndexes(store.listSkills(), demoDir, config.targets, config.skillsDir);
+    for (const s of store.listSkills(['candidate'])) review(store, s.slug, true);
+    syncPublication(store, demoDir, config);
     console.log(`   Resolved conflicts -> promoted new rule, deprecated legacy rule.`);
 
     console.log(ansi.bold(ansi.cyan('\n[4/6] Simulating symbol rename (buildPoolQuery -> buildSafePoolQuery) & AST Doctor...')));
@@ -314,26 +328,26 @@ process.exit(1);
     const healed = healSkillsFromDoctor(demoDir, store.listSkills(), docBefore, true);
     for (const s of healed.updatedSkills) {
       store.upsertSkill(s);
-      emitSkillPackage(s, demoDir, config.skillsDir, config.maxSkillLines);
     }
+    syncPublication(store, demoDir, config);
     const docAfter = runDoctor(demoDir, store.listSkills(), config.skillsDir);
     console.log(
       `   Healed ${ansi.green(String(healed.healedAnchors))} anchor(s) -> Healthy: ${ansi.green(String(docAfter.healthy))}, Stale: ${docAfter.stale}.`,
     );
 
-    console.log(ansi.bold(ansi.cyan('\n[6/6] Running Counterfactual Worktree A/B Eval & generating benchmark.svg...')));
-    const evalReport = await runCounterfactualEval({
+    console.log(ansi.bold(ansi.cyan('\n[6/6] Running synthetic package checks (no Agent) & generating benchmark.svg...')));
+    const evalReport = await runReplay({
       projectRoot: demoDir,
       config,
       skills: store.listSkills(),
-      mode: 'replay',
+      approvedCommands: ['node scripts/verify-http-rule.mjs', 'node scripts/verify-sql-pool.mjs'],
     });
     store.saveEvalRun(evalReport);
     const files = saveEvalReportFiles(demoDir, evalReport);
     console.log(formatEvalTerminal(evalReport));
     console.log(`\nDemo artifacts ready in ${ansi.cyan(demoDir)}`);
     console.log(`Benchmark chart: ${ansi.cyan(files.svgPath)}`);
-    console.log(`Launch Visual Studio on demo: ${ansi.green('pnpm ui:demo')}\n`);
+    console.log(`Launch scarc Studio on demo: ${ansi.green('pnpm ui:demo')}\n`);
     return demoDir;
   } finally {
     store.close();

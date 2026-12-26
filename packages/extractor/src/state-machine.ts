@@ -48,7 +48,7 @@ function isEditEvent(ev: TraceEvent): boolean {
 function isPassEvent(ev: TraceEvent): boolean {
   if (ev.kind !== 'tool_result') return false;
   if (ev.isError) return false;
-  if (typeof ev.exitCode === 'number' && ev.exitCode === 0) return true;
+  if (typeof ev.exitCode === 'number') return ev.exitCode === 0;
   return /(passed|0 errors|build succeeded|compiled successfully)/i.test(ev.content);
 }
 
@@ -64,7 +64,87 @@ interface ActiveWindow {
   summaryHint: string;
 }
 
-export function extractScarEpisodes(
+// Join by invocation ID before following each failed command independently.
+// An edit must finish successfully before the retry starts. Unknown IDs never
+// consume another pending shell call, even if the output looks successful.
+export function extractScarEpisodes(input: TraceEvent[] | SessionRecord): ExtractionResult {
+  const events = Array.isArray(input) ? input : input.events;
+  if (!events.some(e => e.toolCallId)) return extractSequential(input);
+  const cwd = Array.isArray(input) ? undefined : input.cwd;
+  const legacy = events.filter(e => !e.toolCallId || e.kind === 'tool_call' && isEditEvent(e));
+  const result = extractSequential(Array.isArray(input) ? legacy : { ...input, events: legacy });
+  const pending = new Map<string, { call: TraceEvent; start: number }>();
+  const seen = new Set<string>();
+  const failed = new Map<string, { trace: TraceEvent[]; last: number; edits: string[] }>();
+  let turn = '';
+  for (const [i, event] of events.entries()) {
+    const scope = JSON.stringify([event.source, event.sessionId]);
+    if (scope !== turn || event.kind === 'user') {
+      pending.clear();
+      failed.clear();
+      turn = scope;
+    }
+    if (!event.toolCallId) {
+      if (isEditEvent(event)) {
+        for (const w of failed.values()) {
+          w.trace.push(event);
+          w.edits.push(event.id);
+          w.last = i;
+        }
+      }
+      continue;
+    }
+    const key = JSON.stringify([scope, event.toolCallId]);
+    if (event.kind === 'tool_call') {
+      if (seen.has(key)) pending.delete(key);
+      else pending.set(key, { call: event, start: i });
+      seen.add(key);
+      continue;
+    }
+    const pair = pending.get(key);
+    if (event.kind !== 'tool_result' || !pair) continue;
+    pending.delete(key);
+    const { call, start } = pair;
+    const output = { ...event, toolName: call.toolName, command: call.command };
+    if (isEditEvent(call)) {
+      if (event.isError || (event.exitCode !== undefined && event.exitCode !== 0)) continue;
+      for (const w of failed.values()) {
+        if (start <= w.last) continue;
+        const targets = w.trace[0].filePaths ?? [];
+        if (targets.length && call.filePaths?.length && !targets.some(p => call.filePaths!.includes(p))) continue;
+        w.trace.push(call, output);
+        w.edits.push(event.toolCallId);
+        w.last = i;
+      }
+      continue;
+    }
+    const command = call.command?.trim();
+    if (!command || !SHELL_TOOL_PATTERNS.test(call.toolName ?? 'shell')) continue;
+    if (isNoiseError(event.content)) { result.stats.harnessErrorsDropped++; continue; }
+    const w = failed.get(command);
+    if (event.isError || (event.exitCode ?? 0) !== 0 || (!isPassEvent(event) && /error:|exception:|traceback/i.test(event.content))) {
+      if (w && start > w.last) {
+        w.trace.push(call, output);
+        w.last = i;
+      } else if (!w) failed.set(command, { trace: [call, output], last: i, edits: [] });
+      continue;
+    }
+    if (!w || !w.edits.length || start <= w.last || !isPassEvent(output)) continue;
+    const trace = [...w.trace, call, output];
+    const recovered = extractSequential({ id: event.sessionId, source: event.source, cwd,
+      updatedAt: event.timestamp, events: trace });
+    for (const ep of recovered.episodes) {
+      if (!ep.passedCommands.length) continue;
+      ep.chain = { failed: w.trace[0].toolCallId!, edits: w.edits, retried: event.toolCallId };
+      ep.id = 'scar_' + crypto.createHash('sha256').update(JSON.stringify([scope, ep.chain])).digest('hex').slice(0, 16);
+      result.episodes.push(ep);
+    }
+    failed.delete(command);
+  }
+  return result;
+}
+
+function extractSequential(
   eventsOrSession: TraceEvent[] | SessionRecord,
 ): ExtractionResult {
   const isSession = !Array.isArray(eventsOrSession);
@@ -164,9 +244,11 @@ export function extractScarEpisodes(
   for (let i = 0; i < events.length; i++) {
     const ev = events[i];
 
-    if (ev.kind === 'tool_call' && ev.command) {
-      lastCommand = ev.command;
-    }
+    // Do not attach an old command to an edit result or a later unrelated call.
+    if (ev.kind === 'tool_call') lastCommand = ev.command?.trim() || '';
+    if (ev.kind === 'user') lastCommand = '';
+    const resultCommand = ev.kind === 'tool_result' ? ev.command?.trim() || lastCommand : '';
+    if (ev.kind === 'tool_result') lastCommand = '';
 
     const { projectFiles, droppedCount } = filterProjectFiles(ev.filePaths ?? []);
     stats.ephemeralPathsDropped += droppedCount;
@@ -191,11 +273,11 @@ export function extractScarEpisodes(
           startIndex: i,
           errorCount: 1,
           hasEdit: false,
-          failedCommands: new Set(lastCommand ? [lastCommand] : []),
+          failedCommands: new Set(resultCommand ? [resultCommand] : []),
           passedCommands: new Set(),
           touchedFiles: new Set(projectFiles),
           rawFilesSeen: (ev.filePaths ?? []).length,
-          summaryHint: pickSummaryHint(ev.content, lastCommand),
+          summaryHint: pickSummaryHint(ev.content, resultCommand),
         };
       }
       continue;
@@ -208,19 +290,21 @@ export function extractScarEpisodes(
       win.hasEdit = true;
     } else if (isErrorEvent(ev)) {
       win.errorCount += 1;
-      if (lastCommand) win.failedCommands.add(lastCommand);
+      if (resultCommand) win.failedCommands.add(resultCommand);
     } else if (isPassEvent(ev) && win.hasEdit) {
-      if (lastCommand && SHELL_TOOL_PATTERNS.test(ev.toolName ?? 'shell')) {
-        win.passedCommands.add(lastCommand);
+      const original = win.failedCommands.values().next().value;
+      const matches = original ? resultCommand === original : win.signalType === 'user_correction';
+      if (matches && resultCommand && SHELL_TOOL_PATTERNS.test(ev.toolName ?? 'shell')) {
+        win.passedCommands.add(resultCommand);
+        flushWindow(i, true);
+        continue;
       }
-      flushWindow(i, true);
-      continue;
     } else if (ev.kind === 'user' && !getCorrectionIntent(ev)) {
       flushWindow(i - 1, false);
       continue;
     }
 
-    if (i - win.startIndex >= 25) {
+    if (!events[win.startIndex].toolCallId && i - win.startIndex >= 25) {
       flushWindow(i, false);
     }
   }

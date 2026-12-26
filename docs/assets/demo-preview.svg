@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="410" viewBox="0 0 840 410">
+  <style>
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    @keyframes fadeIn1 { 0%, 6% { opacity: 0; } 12%, 100% { opacity: 1; } }
+    @keyframes fadeIn2 { 0%, 26% { opacity: 0; } 32%, 100% { opacity: 1; } }
+    @keyframes fadeIn3 { 0%, 50% { opacity: 0; } 56%, 100% { opacity: 1; } }
+    @keyframes fadeIn4 { 0%, 72% { opacity: 0; } 78%, 100% { opacity: 1; } }
+    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+    .s1 { animation: fadeIn1 12s infinite; }
+    .s2 { animation: fadeIn2 12s infinite; }
+    .s3 { animation: fadeIn3 12s infinite; }
+    .s4 { animation: fadeIn4 12s infinite; }
+    .cursor { animation: blink 1s infinite; }
+  </style>
+
+  <!-- Window Frame -->
+  <rect width="840" height="410" rx="14" fill="#090d16" stroke="#26344d" stroke-width="1.5"/>
+  <rect width="840" height="36" rx="14" fill="#111827"/>
+  <rect y="22" width="840" height="14" fill="#111827"/>
+  <circle cx="22" cy="18" r="6" fill="#fb7185"/>
+  <circle cx="42" cy="18" r="6" fill="#fbbf24"/>
+  <circle cx="62" cy="18" r="6" fill="#34d399"/>
+  <text x="420" y="22" text-anchor="middle" fill="#8b9bb4" class="mono" font-size="12">npx scarc compile --git --pr  ·  scarc v0.5.0</text>
+
+  <!-- Step 1: Compile & Signal Extraction -->
+  <g class="s1">
+    <text x="24" y="66" class="mono" fill="#38bdf8">$ npx scarc compile --git --pr</text>
+    <text x="24" y="88" class="mono" fill="#cbd5e1">Scanned 42 sessions (claude-code:28, cursor:6, codex:4, git:3, github-pr:1)</text>
+    <text x="24" y="108" class="mono" fill="#64748b">Noise filtered: harness=11, slash=4, ephemeralPaths=27  ·  FTS5 deduplicated=2</text>
+    <text x="24" y="128" class="mono" fill="#34d399">Compiled 3 SKILL.md packages  ·  1 Knowledge Conflict detected</text>
+  </g>
+
+  <!-- Step 2: Knowledge Conflict Diff -->
+  <g class="s2">
+    <rect x="24" y="144" width="792" height="78" rx="8" fill="#11192a" stroke="#fbbf24" stroke-width="1"/>
+    <text x="38" y="164" class="mono" fill="#fbbf24" font-weight="700">KNOWLEDGE CONFLICT DIFF · cnf_8f2a19c0 (score: 0.92)</text>
+    <text x="38" y="185" class="mono" fill="#fb7185">- OLD [npm-axios-client]   Use npm and axios for HTTP requests.</text>
+    <text x="38" y="205" class="mono" fill="#34d399">+ NEW [pnpm-native-fetch]  Use pnpm and Node 22 native fetch for SSE &amp; API calls.</text>
+  </g>
+
+  <!-- Step 3: Multi-Language AST Doctor -->
+  <g class="s3">
+    <rect x="24" y="236" width="792" height="66" rx="8" fill="#11192a" stroke="#38bdf8" stroke-width="1"/>
+    <text x="38" y="256" class="mono" fill="#38bdf8" font-weight="700">$ npx scarc doctor --fix --adopt-renames</text>
+    <text x="38" y="276" class="mono" fill="#fbbf24">[MISSING_SYMBOL] src/db/pool.ts#buildPoolQuery -&gt; suggested rename: buildSafePoolQuery</text>
+    <text x="38" y="294" class="mono" fill="#34d399">Auto-healed 2 anchor(s) (TS AST + requirements.txt)  ·  Healthy: 3  Stale: 0</text>
+  </g>
+
+  <!-- Step 4: Worktree Counterfactual A/B Eval -->
+  <g class="s4">
+    <rect x="24" y="316" width="792" height="76" rx="8" fill="#0d1b2a" stroke="#34d399" stroke-width="1.2"/>
+    <text x="38" y="338" class="mono" fill="#34d399" font-weight="700">COUNTERFACTUAL WORKTREE A/B EVAL · isolated git worktrees cleaned</text>
+    <text x="38" y="360" class="mono" fill="#e6edf7">Pass@1:  <tspan fill="#fb7185">0%</tspan> -&gt; <tspan fill="#34d399" font-weight="700">100% (+100%)</tspan>    |    Avg Tokens:  252 -&gt; <tspan fill="#38bdf8" font-weight="700">80 (-68%)</tspan></text>
+    <text x="38" y="380" class="mono" fill="#8b9bb4">Synced: .agents/skills/*/SKILL.md · AGENTS.md · CLAUDE.md · MCP Server ready</text>
+    <rect x="652" y="368" width="8" height="14" fill="#34d399" class="cursor"/>
+  </g>
+</svg>

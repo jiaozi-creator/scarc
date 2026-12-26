@@ -1,144 +1,120 @@
-# scarc (Scar Compiler)
+# scarc · project skills from coding history
 
-[![CI](https://github.com/jiaozi-creator/scarc/actions/workflows/ci.yml/badge.svg)](https://github.com/jiaozi-creator/scarc/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](./LICENSE)
-[![Node.js >= 22.5](https://img.shields.io/badge/node-%3E%3D22.5.0-38bdf8.svg)](https://nodejs.org/)
-[![agentskills.io](https://img.shields.io/badge/standard-agentskills.io-a78bfa.svg)](https://agentskills.io)
+[简体中文](README.zh-CN.md) · [Security](SECURITY.md) · [MIT](LICENSE)
 
-[English](./README.md) | [简体中文](./README.zh-CN.md)
+Find repeated corrections in Claude Code, Codex, Cursor, Gemini CLI and Git history.
+Review a local draft, then publish a reusable project rule with evidence IDs. The offline
+path uses heuristics. A successful command is evidence of a past event, never automatic approval.
 
-> **Compile coding agent mistakes into verified, self-healing `SKILL.md` packages.**  
-> Stop rewriting prompts. Turn **Claude Code**, **Codex**, **Cursor**, **Gemini CLI**, and **Git fix commits** into battle-tested skills with **Knowledge Conflict Diff**, **TypeScript AST staleness detection**, **local Studio UI**, **native MCP server**, and **isolated `git worktree` A/B evals**.
+## Try a disposable demo
 
-<p align="center">
-  <img src="./docs/assets/benchmark.svg" alt="scarc Counterfactual A/B Benchmark" width="680" />
-</p>
-
----
-
-## Why scarc?
-
-Every day you correct your coding agent on the same codebase rules—package managers, SQL parameterization, framework quirks—and the moment you close the session, that hard-won lesson disappears. Hand-written rules files quickly contradict each other and silently rot as code evolves.
-
-**scarc treats agent experience like source code:**
-
-1. **Deterministic Signal Extraction (0 LLM tokens):** Filters out tool-harness glitches (`InputValidationError`), clipboard wrappers, slash commands, and temp files to isolate real `error_recovery`, `user_correction`, and `retry_thrashing` episodes.
-2. **Structured `ExperienceIR` & Knowledge Conflict Radar:** Detects contradicting rules (e.g., migrating from `npm + axios` to `pnpm + native fetch`) and presents aligned red/green diffs for `supersede`, `merge`, or `keep_old`.
-3. **Self-Healing AST & Dependency Anchors (`scarc doctor`):** Uses the real TypeScript Compiler API (`ts.createSourceFile`) and `package.json` manifests to flag renamed symbols or upgraded dependencies—and auto-heals them via `--fix --adopt-renames`.
-4. **Counterfactual Worktree A/B Evals (`scarc eval`):** Benchmarks Baseline vs. `+ SKILL.md` inside isolated `git worktree` sandboxes with guaranteed cleanup, exporting Markdown tables and `benchmark.svg`.
-5. **Cross-Agent Delivery:** Outputs standard `.agents/skills/<slug>/SKILL.md` packages, syncs `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/scarc-index.mdc`, and serves live skills over **native stdio MCP**.
-
----
-
-## 30-Second Quickstart
-
-Requires **Node.js >= 22.5.0** (uses built-in `node:sqlite`, zero native C++ compilation).
-
+Node 22.13+, pnpm 10 and Git. The demo creates a synthetic project in .scarc-demo/.
+Repeat runs replace that generated directory. Studio listens on http://127.0.0.1:4177.
 ```bash
-git clone https://github.com/jiaozi-creator/scarc.git
-cd scarc
-pnpm install
-
-# Verify types & run all 5 automated test suites
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
-
-# Run the 6-step end-to-end demo (conflict diff -> AST rename heal -> worktree A/B eval)
-pnpm demo
-
-# Open local scarc Studio on the demo workspace (http://127.0.0.1:4177)
-pnpm ui:demo
+pnpm build
+node bin/scarc.mjs demo
+node bin/scarc.mjs ui --demo
 ```
 
----
+## Review before publishing
 
-## Using scarc on Your Own Repository
-
+Run from the scarc checkout. Replace ../my-project and RULE_SLUG with your target and a reviewed slug.
 ```bash
-# 1. Initialize .scarc/config.json in your target repo
-pnpm scarc init --repo /path/to/your-repo
-
-# 2. Scan local Claude Code / Codex / Cursor / Gemini sessions + Git fix commits (0 tokens)
-pnpm scan --repo /path/to/your-repo --git
-
-# 3. Compile into .agents/skills/*/SKILL.md + AGENTS.md + CLAUDE.md + Cursor rules
-pnpm compile --repo /path/to/your-repo --git
-
-# Optional: enable LLM distillation (OpenAI-compatible / DeepSeek / Anthropic / Gemini)
-OPENAI_API_KEY="sk-..." pnpm compile --repo /path/to/your-repo --git --llm
-
-# 4. Inspect conflicts, verify AST anchors, and open Studio UI
-pnpm diff --repo /path/to/your-repo
-pnpm doctor --repo /path/to/your-repo --fix --adopt-renames
-pnpm ui --repo /path/to/your-repo
+node bin/scarc.mjs init --repo ../my-project
+node bin/scarc.mjs scan --git --repo ../my-project
+node bin/scarc.mjs compile --dry-run --git --repo ../my-project
+node bin/scarc.mjs compile --git --repo ../my-project
+node bin/scarc.mjs review --repo ../my-project
+node bin/scarc.mjs diff --repo ../my-project
+node bin/scarc.mjs approve RULE_SLUG --repo ../my-project
+node bin/scarc.mjs ui --repo ../my-project
 ```
 
----
+- Preview is offline and skips database writes. Compile writes drafts to .scarc/scarc.db.
+  Only add --llm after reviewing the endpoint and data in scope. --all is scan-only.
+- Resolve a conflict via `resolve ID --action keep_old`, supersede, merge or dismiss.
+  A previously approved rule stays active pending a decision. Review any replacement.
+- Approval synchronizes managed blocks in AGENTS.md, CLAUDE.md and Cursor rules,
+  plus .agents/skills and the MCP catalog. Use `revoke RULE_SLUG` to withdraw.
+  Edit drafts in Studio. Editing an approved rule withdraws it pending a fresh review.
+- Run `doctor` for TypeScript and dependency drift. `doctor --fix --adopt-renames`
+  updates suggested anchors and requires re-review. A rename does not establish semantic equivalence.
+- To migrate from 0.4, back up generated rules, inspect old evidence and run `sync --repo ../my-project`.
+  Old verified rows without explicit approval remain private. Sync removes owned inactive SKILL.md
+  files and rebuilds managed blocks. Old evidence files may remain on disk.
+- For MCP, configure command `node` with arguments `/absolute/scarc/bin/scarc.mjs`,
+  `mcp`, `--repo`, `/absolute/my-project` after building.
 
-## Connect to Cursor / Claude Code / Codex via MCP
+## Version 0.6 · ranking, contracts and paired Agent runs
 
-scarc ships a **zero-dependency stdio MCP server** exposing `scarc_list_skills`, `scarc_get_skill`, `scarc_search_skills`, and `scarc_doctor_status`.
+After building, try the first block locally. Run the last command in a second terminal only
+after choosing a provider and inspecting the sample. Replace YOUR_MODEL with a Chat Completions
+model supporting temperature 0, max_tokens and JSON responses. OpenAI uses OPENAI_API_KEY.
+For a compatible endpoint set SCARC_CHAT_URL to the **full** URL and SCARC_CHAT_KEY separately.
+No OpenAI credentials are forwarded to a custom endpoint. Localhost may omit the key.
 
-Add this to your MCP client configuration (`.cursor/mcp.json` or Claude Code MCP settings):
+~~~powershell
+node bin/scarc.mjs demo
+node bin/scarc.mjs recall "HTTP pnpm" --demo --file src/http.ts --budget 800 --limit 3 --json
+node bin/scarc.mjs ui --demo
+~~~
 
-```json
-{
-  "mcpServers": {
-    "scarc": {
-      "command": "node",
-      "args": [
-        "--no-warnings=ExperimentalWarning",
-        "--import",
-        "tsx",
-        "/abs/path/to/scarc/packages/cli/src/index.ts",
-        "mcp",
-        "--repo",
-        "/abs/path/to/your-project"
-      ]
-    }
-  }
-}
+~~~powershell
+node bin/scarc.mjs agent-eval .scarc-demo/examples/agent/task.json --demo --skill pnpm-npm-axios-fetch --model YOUR_MODEL --execute
+~~~
+
+The final command can incur charges. It sends the instruction, listed files, prior replies and
+approved resolution (skill arm only) to your provider. The built-in editing Agent accepts only
+JSON replacements for listed files, runs a fixed Node check, and retries on failure. Use an
+isolated, disposable machine without secrets. See SECURITY.md before running generated code.
+
+- In your own Git repository replace --demo with --repo PATH and supply a task file relative
+  to your current directory. Use examples/agent/task.json as a template. Both arms start at
+  the same HEAD SHA. Files and check are repository-relative paths committed at that revision.
+  Use standalone Node checks without node_modules. No production data or real service access.
+- Between 1 and 20 trials, 1–8 turns per arm, at most 12 editable files of 64 KB each.
+  Arm order alternates. Only the selected resolution is added. Acceptance code is excluded from
+  the prompt. Use a separate task set to measure generalization. This sample illustrates mechanics.
+- Inspect .scarc/experiments/ID/{manifest.json,runs.jsonl,summary.json}. Refresh Studio to see
+  completed runs. Partial logs are retained if the provider fails. Missing usage stays unknown.
+- Recall uses scope, keywords, intent and body terms. Its budget is UTF-8 bytes of the **context**
+  including separators, not the diagnostic JSON or a provider token count. MCP scarc_search_skills
+  accepts query, file, limit and budget. Studio Context lab explains matches and supports copying.
+- Claude Code and Codex IDs and available Cursor IDs connect edits and retries per session.
+  File overlap and order are heuristics. ID-less data retains sequential extraction.
+- TypeChecker checks inferred returns, overloads and shallow structural fields using the project
+  tsconfig. Run doctor --fix and review again to establish contracts on older symbols. This cannot
+  prove behavior equivalence or catch all type changes.
+
+## Script replay and external logs
+
+**Package checks.** `node bin/scarc.mjs eval --repo ../my-project --allow-command "node scripts/check.mjs" --markdown`
+replays an exact matching command in two temporary worktrees without and with the target package.
+Only relative Node .js/.mjs/.cjs scripts are accepted. Git defaults to HEAD, with a local snapshot fallback.
+Dependencies are not installed. Use --fail-on-regression for a passing-to-failing change.
+The demo checks generated file contents. No Agent runs and no token numbers are inferred.
+Read [security limits](SECURITY.md) first.
+
+**External Agent runs.** Use an independent harness with held-out tasks, a fixed tool budget and
+the same acceptance test in both arms. Feed its logs to `node bin/scarc.mjs results runs.jsonl`.
+Example format only:
+```jsonl
+{"task":"auth","trial":1,"model":"fixture","commit":"abc","check":"suite-v1","arm":"baseline","passed":false}
+{"task":"auth","trial":1,"model":"fixture","commit":"abc","check":"suite-v1","arm":"skill","passed":true}
 ```
 
----
+Use a single model per file. Include optional nonnegative integer `tokens` from provider usage.
+Missing, duplicate or mismatched pairs fail validation. Savings are null unless all pairs have
+both token totals and aggregate baseline usage is positive. The summary trusts your logs.
 
-## CLI Command Reference
+## Implementation
 
-| Command | Description |
-| --- | --- |
-| `pnpm scarc init --repo <dir>` | Initialize `.scarc/config.json` & `.agents/skills/` (or `pnpm setup --repo <dir>`) |
-| `pnpm scan [--repo <dir>] [--all] [--git]` | Scan sessions in repo scope (or across all local projects with `--all`) |
-| `pnpm compile [--repo <dir>] [--git] [--llm]` | Compile clean episodes into `SKILL.md`, detect conflicts, bind AST anchors |
-| `pnpm diff [--repo <dir>]` | Display open red/green Knowledge Conflicts with CJK-aligned borders |
-| `pnpm resolve <id> --action <mode>` | Resolve conflict (`supersede` \| `keep_old` \| `merge` \| `dismiss`) |
-| `pnpm doctor [--fix] [--adopt-renames]` | Check TypeScript AST symbol hashes & `package.json` dependency anchors |
-| `pnpm eval [--markdown] [--promote] [--fail-on-regression]` | Run isolated `git worktree` A/B eval & export `latest-report.md` + `benchmark.svg` |
-| `pnpm mcp --repo <dir>` | Start native stdio MCP server |
-| `pnpm ui [--repo <dir>] [--port 4177]` | Launch local **scarc Studio** web console |
+Adapters normalize traces. The extractor tracks corrections and command retries. The compiler
+creates ExperienceIR drafts and checks rule conflicts. SQLite stores evidence and review state.
+Emitters publish Markdown and serve MCP. Doctor tracks code anchors. Studio is a local review UI.
 
----
-
-## Architecture
-
-```text
-scarc/
-├── bin/scarc.mjs           # CLI launcher (silences Node 22 SQLite experimental warning)
-├── packages/
-│   ├── core/               # ExperienceIR types, node:sqlite store, path & CJK width utils
-│   ├── adapters/           # Claude Code, Codex, Cursor (SQLite), Gemini CLI, Git fix commits
-│   ├── extractor/          # Deterministic scar state machine & noise filters
-│   ├── compiler/           # Offline 0-token compiler, fetch LLM distiller, Knowledge Conflict Radar
-│   ├── doctor/             # TypeScript AST symbol hasher, dependency anchors, rename healer
-│   ├── emitters/           # agentskills.io SKILL.md, AGENTS.md/CLAUDE.md/Cursor sync, MCP server
-│   ├── eval/               # git worktree counterfactual A/B runner + Markdown/SVG reports
-│   ├── ui/                 # Zero-build local scarc Studio (HTTP API + 5-panel dark UI)
-│   └── cli/                # CLI commands & 6-step end-to-end demo
-└── tests/                  # 5 automated node:test suites (11+ test cases)
-```
-
----
-
-## Privacy & License
-
-- **100% Local-First**: No session logs leave your machine unless you explicitly run `--llm`. See [SECURITY.md](./SECURITY.md).
-- Released under the [MIT License](./LICENSE).
+Offline detection may miss parallel calls, equivalent commands and multistep repairs. Inspect
+every rule for scope and sensitive content. No performance improvement is assumed.

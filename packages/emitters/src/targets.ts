@@ -6,7 +6,7 @@ const START_MARKER = '<!-- scarc:skills:start -->';
 const END_MARKER = '<!-- scarc:skills:end -->';
 
 function buildIndexMarkdown(skills: ExperienceIR[], skillsDir: string): string {
-  const active = skills.filter((s) => s.status !== 'deprecated');
+  const active = skills.filter((s) => s.status === 'verified' && s.reviewedAt);
   const lines: string[] = [
     START_MARKER,
     '## Compiled Project Skills (Managed by scarc)',
@@ -29,6 +29,9 @@ function buildIndexMarkdown(skills: ExperienceIR[], skillsDir: string): string {
 }
 
 function upsertManagedBlock(filePath: string, block: string, defaultHeader = ''): void {
+  for (const p of [filePath, path.dirname(filePath), path.dirname(path.dirname(filePath))]) {
+    if (fs.existsSync(p) && fs.lstatSync(p).isSymbolicLink()) throw new Error('Refusing linked target ' + p);
+  }
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   let existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : defaultHeader;
   const startIdx = existing.indexOf(START_MARKER);

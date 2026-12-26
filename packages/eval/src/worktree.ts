@@ -94,16 +94,24 @@ export function cleanupSandbox(handle: SandboxHandle): void {
 export function runCommandInSandbox(
   sandboxDir: string,
   command: string,
-  envExtra: Record<string, string> = {},
   timeoutMs = 30_000,
 ): { passed: boolean; exitCode: number; durationMs: number; output: string } {
   const started = Date.now();
-  const res = spawnSync(command, {
+  const match = /^node ([a-zA-Z0-9_./-]+\.(?:mjs|cjs|js))$/.exec(command);
+  if (!match || match[1].startsWith('-') || path.isAbsolute(match[1]) || match[1].split('/').includes('..'))
+    throw new Error('Replay requires node <relative-script.js|mjs|cjs>');
+  const script = fs.realpathSync(path.resolve(sandboxDir, match[1]));
+  const relative = path.relative(fs.realpathSync(sandboxDir), script);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Script outside worktree');
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of ['PATH', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG'])
+    if (process.env[key]) env[key] = process.env[key];
+  const res = spawnSync(process.execPath, [script], {
     cwd: sandboxDir,
-    shell: true,
+    shell: false,
     encoding: 'utf8',
     timeout: timeoutMs,
-    env: { ...process.env, ...envExtra },
+    env,
   });
   const durationMs = Date.now() - started;
   const exitCode = typeof res.status === 'number' ? res.status : 1;

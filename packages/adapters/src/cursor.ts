@@ -74,13 +74,19 @@ export function loadCursorSessions(customDb?: string): SessionRecord[] {
           const toolName = String(tfd.name ?? 'cursor_tool');
           const rawArgs = String(tfd.rawArgs ?? '');
           const resultStr = String(tfd.result ?? '');
+          const toolCallId = String(tfd.toolCallId ?? tfd.id ?? '') || undefined;
+          let command: string | undefined;
+          try {
+            const args = JSON.parse(rawArgs);
+            if (typeof args.command === 'string') command = args.command;
+          } catch { /* Some historical entries are plain text. */ }
           if (rawArgs) {
             list.push({
               id: `${sid}_${idx++}`,
               source: 'cursor',
               sessionId: sid,
               timestamp: ts,
-              kind: 'tool_call',
+              kind: 'tool_call', toolCallId, command,
               toolName,
               content: rawArgs.slice(0, 600),
               filePaths: extractFilePathsFromText(rawArgs).valid,
@@ -93,7 +99,7 @@ export function loadCursorSessions(customDb?: string): SessionRecord[] {
               source: 'cursor',
               sessionId: sid,
               timestamp: ts,
-              kind: 'tool_result',
+              kind: 'tool_result', toolCallId,
               toolName,
               content: resultStr,
               isError: hasErr,

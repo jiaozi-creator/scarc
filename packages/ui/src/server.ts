@@ -1,3 +1,4 @@
+import { recall } from '../../emitters/src/recall.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -5,12 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig, ScarcStore, type ResolveAction } from '../../core/src/index.js';
 import { applyConflictResolution } from '../../compiler/src/index.js';
 import { healSkillsFromDoctor, runDoctor } from '../../doctor/src/index.js';
-import { emitSkillPackage, emitTargetIndexes, renderSkillMarkdown } from '../../emitters/src/index.js';
+import { activeSkills, syncPublication, publishDecision, renderSkillMarkdown } from '../../emitters/src/index.js';
 import {
   formatEvalMarkdown,
   renderEvalBenchmarkSvg,
-  runCounterfactualEval,
-  saveEvalReportFiles,
 } from '../../eval/src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -53,13 +52,29 @@ export async function startStudioServer(
     const method = req.method ?? 'GET';
     const urlObj = new URL(req.url ?? '/', 'http://127.0.0.1');
     const pathname = urlObj.pathname;
+    if (req.headers.host !== '127.0.0.1:' + req.socket.localPort ||
+        (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host))
+      return sendJson(res, 403, { error: 'Local requests only' });
 
     try {
       if (pathname.startsWith('/api/')) {
         const config = loadConfig(projectRoot);
         const store = new ScarcStore(projectRoot);
         try {
+          if (method === 'POST' && pathname === '/api/recall') {
+            const body = await readJsonBody(req);
+            return sendJson(res, 200, recall(activeSkills(store), String(body.query ?? ''), String(body.file ?? ''),
+              Number(body.budget ?? 800), Number(body.limit ?? 5)));
+          }
           if (method === 'GET' && pathname === '/api/overview') {
+            const runs = path.join(projectRoot, '.scarc', 'experiments');
+            const experiments = fs.existsSync(runs) ? fs.readdirSync(runs, { withFileTypes: true })
+              .filter(d => d.isDirectory()).flatMap(d => {
+                try {
+                  const summary = JSON.parse(fs.readFileSync(path.join(runs,d.name,'summary.json'),'utf8'));
+                  return summary?.source === 'agent-ab' && typeof summary.createdAt === 'string' ? [summary] : [];
+                } catch { return []; }
+              }).sort((a,b) => b.createdAt.localeCompare(a.createdAt)).slice(0,20) : [];
             const skills = store.listSkills();
             const conflicts = store.listConflicts('open');
             const episodes = store.listEpisodes(100);
@@ -70,12 +85,13 @@ export async function startStudioServer(
               projectRoot,
               counts: {
                 skills: skills.length,
-                activeSkills: skills.filter((s) => s.status !== 'deprecated').length,
+                activeSkills: activeSkills(store).length,
                 openConflicts: conflicts.length,
                 episodes: episodes.length,
                 staleSkills: doctor.stale,
                 driftedSkills: doctor.drifted,
               },
+              experiments,
               latestEval: evals[0] ?? null,
             });
           }
@@ -94,6 +110,10 @@ export async function startStudioServer(
             const existing = store.getSkillById(skillId);
             if (!existing) return sendJson(res, 404, { error: 'Skill not found' });
             const body = await readJsonBody(req);
+            if (body.action === 'approve' || body.action === 'revoke') {
+              publishDecision(store, projectRoot, config, existing.slug, body.action === 'approve');
+              return sendJson(res, 200, { skill: store.getSkillById(skillId) });
+            }
             const updated = {
               ...existing,
               antiPattern: typeof body.antiPattern === 'string' ? body.antiPattern.trim() : existing.antiPattern,
@@ -102,16 +122,12 @@ export async function startStudioServer(
                 typeof body.verificationCmd === 'string'
                   ? body.verificationCmd.trim() || undefined
                   : existing.verificationCmd,
-              status:
-                typeof body.status === 'string' &&
-                ['candidate', 'verified', 'stale', 'deprecated'].includes(body.status)
-                  ? (body.status as typeof existing.status)
-                  : existing.status,
+              reviewedAt: undefined,
+              status: existing.status === 'verified' ? 'candidate' as const : existing.status,
               updatedAt: new Date().toISOString(),
             };
             store.upsertSkill(updated);
-            emitSkillPackage(updated, projectRoot, config.skillsDir, config.maxSkillLines);
-            emitTargetIndexes(store.listSkills(), projectRoot, config.targets, config.skillsDir);
+            syncPublication(store, projectRoot, config);
             return sendJson(res, 200, { skill: updated });
           }
 
@@ -133,14 +149,12 @@ export async function startStudioServer(
             const newSkill = store.getSkillById(conflict.newSkillId);
             if (!oldSkill || !newSkill) return sendJson(res, 404, { error: 'Linked skills missing' });
             const body = await readJsonBody(req);
-            const action = (body.action ?? 'supersede') as ResolveAction;
+            const action = (body.action ?? '') as ResolveAction;
             const resolved = applyConflictResolution(conflict, oldSkill, newSkill, action);
             store.upsertConflict(resolved.conflict);
             store.upsertSkill(resolved.oldSkill);
             store.upsertSkill(resolved.newSkill);
-            emitSkillPackage(resolved.oldSkill, projectRoot, config.skillsDir, config.maxSkillLines);
-            emitSkillPackage(resolved.newSkill, projectRoot, config.skillsDir, config.maxSkillLines);
-            emitTargetIndexes(store.listSkills(), projectRoot, config.targets, config.skillsDir);
+            syncPublication(store, projectRoot, config);
             return sendJson(res, 200, resolved);
           }
 
@@ -161,9 +175,8 @@ export async function startStudioServer(
             const healed = healSkillsFromDoctor(projectRoot, skills, summary, adoptRenames);
             for (const s of healed.updatedSkills) {
               store.upsertSkill(s);
-              emitSkillPackage(s, projectRoot, config.skillsDir, config.maxSkillLines);
             }
-            emitTargetIndexes(store.listSkills(), projectRoot, config.targets, config.skillsDir);
+            syncPublication(store, projectRoot, config);
             const nextSummary = runDoctor(projectRoot, store.listSkills(), config.skillsDir);
             return sendJson(res, 200, { healedAnchors: healed.healedAnchors, summary: nextSummary });
           }
@@ -185,17 +198,7 @@ export async function startStudioServer(
             return;
           }
 
-          if (method === 'POST' && pathname === '/api/evals/run') {
-            const report = await runCounterfactualEval({
-              projectRoot,
-              config,
-              skills: store.listSkills(),
-              mode: 'replay',
-            });
-            store.saveEvalRun(report);
-            saveEvalReportFiles(projectRoot, report);
-            return sendJson(res, 200, { report, markdown: formatEvalMarkdown(report) });
-          }
+          if (pathname === '/api/evals/run') return sendJson(res, 403, { error: 'Replay requires explicit CLI approval' });
 
           return sendJson(res, 404, { error: 'API route not found' });
         } finally {

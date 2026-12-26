@@ -37,7 +37,7 @@ export function renderSkillMarkdown(
     '## Anti-Pattern (Avoid)',
     skill.antiPattern,
     '',
-    '## Verified Resolution',
+    '## Guidance',
     skill.resolution,
   ];
 
@@ -46,7 +46,7 @@ export function renderSkillMarkdown(
   }
 
   if (skill.anchors.length > 0) {
-    body.push('', '## Code Anchors (AST Verified)');
+    body.push('', '## Code Anchors');
     for (const a of skill.anchors) {
       const target =
         a.kind === 'symbol'
@@ -58,7 +58,7 @@ export function renderSkillMarkdown(
     }
   }
 
-  body.push('', '## Provenance', 'See `references/evidence.md` for full trace history.');
+  body.push('', '## Provenance', 'See `references/evidence.md` for local episode IDs.');
 
   const allLines = [...frontmatter, ...body];
   const trimmedLines = allLines.slice(0, maxLines);
@@ -72,11 +72,7 @@ export function renderSkillMarkdown(
   for (const ev of skill.evidence) {
     evidenceLines.push(`## Episode \`${ev.episodeId}\``);
     evidenceLines.push(`- **Source**: ${ev.source}`);
-    evidenceLines.push(`- **Session**: \`${ev.sessionId}\``);
     evidenceLines.push(`- **Timestamp**: ${ev.timestamp}`);
-    if (ev.excerpt) {
-      evidenceLines.push('', '```text', ev.excerpt, '```');
-    }
     evidenceLines.push('');
   }
 

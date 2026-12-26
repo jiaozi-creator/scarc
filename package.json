@@ -1,7 +1,7 @@
 {
   "name": "scarc",
-  "version": "0.4.3",
-  "description": "Compile coding agent mistakes into verified, self-healing SKILL.md packages with AST staleness detection, Knowledge Diff studio, native MCP server, and counterfactual worktree A/B evals.",
+  "version": "0.6.0",
+  "description": "Review coding lessons from local Agent histories, detect conflicts and publish project skills.",
   "license": "MIT",
   "type": "module",
   "keywords": [
@@ -27,14 +27,16 @@
     "url": "https://github.com/jiaozi-creator/scarc/issues"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22.13.0"
   },
   "bin": {
     "scarc": "./bin/scarc.mjs"
   },
   "files": [
     "bin/",
-    "packages/",
+    "dist/packages/",
+    "dist/examples/agent/",
+    "SECURITY.md",
     "README.md",
     "README.zh-CN.md",
     "LICENSE"
@@ -53,7 +55,9 @@
     "ui:demo": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts ui --demo",
     "demo": "node --no-warnings=ExperimentalWarning --import tsx packages/cli/src/index.ts demo",
     "typecheck": "tsc --noEmit",
-    "test": "node --no-warnings=ExperimentalWarning --import tsx --test tests/*.test.ts"
+    "test": "node --no-warnings=ExperimentalWarning --import tsx --test tests/*.test.ts",
+    "build": "tsc --noEmit false --outDir dist && node scripts/assets.mjs",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "typescript": "^5.7.2"

@@ -71,12 +71,13 @@ export function compileEpisodeOffline(
   const category = inferCategory(episode, fullText);
   const fileGlobs = deriveGlobs(episode.touchedFiles);
 
-  const userCorrectionEvent = episode.events.find((e) => e.kind === 'user');
+  const userCorrectionEvent = [...episode.events].reverse().find((e) => e.kind === 'user');
   const assistantFixEvent = [...episode.events].reverse().find((e) => e.kind === 'assistant');
 
   let antiPattern = episode.summaryHint;
   let resolution = assistantFixEvent?.content.split(/\r?\n/)[0]?.trim() || '';
 
+  if (/^(?:done\b|all tests passed|好的|已完成|我已|让我|let me\b)/i.test(resolution)) resolution = '';
   if (episode.signalType === 'user_correction' && userCorrectionEvent) {
     const cleanUser = userCorrectionEvent.content.trim().replace(/\s+/g, ' ');
     antiPattern = `Triggered user correction: ${cleanUser.slice(0, 200)}`;
@@ -121,7 +122,7 @@ export function compileEpisodeOffline(
     },
     antiPattern,
     resolution,
-    verificationCmd: episode.passedCommands[0] ?? episode.failedCommands[0],
+    verificationCmd: episode.passedCommands[0],
     anchors,
     evidence: [
       {
@@ -133,7 +134,7 @@ export function compileEpisodeOffline(
       },
     ],
     confidence: Math.min(0.95, Math.max(0.55, episode.signalScore)),
-    status: episode.passedCommands.length > 0 ? 'verified' : 'candidate',
+    status: 'candidate',
     createdAt: now,
     updatedAt: now,
   };

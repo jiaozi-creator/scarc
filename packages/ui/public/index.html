@@ -10,21 +10,23 @@
   <div class="shell">
     <aside class="sidebar">
       <div class="brand">
-        <span class="brand-badge">SCARC</span>
+        <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" fill="#145749" rx="10"/><path d="M10 25 20 9m-4 18L26 11" stroke="#c6f382" stroke-width="4"/></svg>
         <div>
           <div class="brand-title">scarc Studio</div>
           <div id="project-label" class="brand-sub">Loading project...</div>
         </div>
       </div>
-      <nav class="nav">
-        <button class="nav-item active" data-tab="conflicts">Knowledge Diff <span id="badge-conflicts" class="pill">0</span></button>
-        <button class="nav-item" data-tab="skills">Skill Studio <span id="badge-skills" class="pill">0</span></button>
-        <button class="nav-item" data-tab="episodes">Scar Traces <span id="badge-episodes" class="pill">0</span></button>
-        <button class="nav-item" data-tab="doctor">AST Doctor <span id="badge-doctor" class="pill">0</span></button>
-        <button class="nav-item" data-tab="evals">Eval Lab</button>
+      <nav class="nav" aria-label="Workspace">
+        <button class="nav-item active" data-tab="home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg>Overview</button>
+        <button class="nav-item" data-tab="skills"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v16H5z M9 9h6 M9 14h4"/></svg>Skill library<span id="badge-skills" class="pill">0</span></button>
+        <button class="nav-item" data-tab="conflicts"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5v14 M5 8c9 0 5 9 14 9 M16 14l3 3-3 3 M14 7h6"/></svg>Conflicts<span id="badge-conflicts" class="pill">0</span></button>
+        <button class="nav-item" data-tab="episodes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h5l3-8 3 16 3-8h4"/></svg>Traces<span id="badge-episodes" class="pill">0</span></button>
+        <button class="nav-item" data-tab="doctor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6 M4 5h4 M16 19h4"/></svg>Code health<span id="badge-doctor" class="pill">0</span></button>
+        <button class="nav-item" data-tab="recall"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 16l5 5 M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0"/></svg>Context lab</button>
+        <button class="nav-item" data-tab="evals"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V9 M11 20V4 M18 20v-7"/></svg>Experiments</button>
       </nav>
       <div class="sidebar-footer">
-        <div class="hint-title">MCP Ready</div>
+        <div class="hint-title">Connect your assistant</div>
         <code>scarc mcp --repo .</code>
       </div>
     </aside>
@@ -33,10 +35,10 @@
         <div id="metrics-bar" class="metrics-bar"></div>
         <button id="btn-refresh" class="btn btn-secondary">Refresh</button>
       </header>
-      <section id="view-root" class="view-root"></section>
+      <section aria-live="polite" id="view-root" class="view-root"></section>
     </main>
   </div>
-  <div id="toast" class="toast hidden"></div>
+  <div role="status" id="toast" class="toast hidden"></div>
   <script src="/app.js"></script>
 </body>
 </html>

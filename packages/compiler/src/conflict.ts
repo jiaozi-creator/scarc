@@ -151,6 +151,8 @@ export function applyConflictResolution(
   newSkill: ExperienceIR;
 } {
   const now = new Date().toISOString();
+  if (conflict.status !== 'open' || !['supersede', 'merge', 'keep_old', 'dismiss'].includes(action))
+    throw new Error('Expected an open conflict and a supported action.');
   const nextConflict: ConflictRecord = {
     ...conflict,
     status: action === 'dismiss' ? 'dismissed' : 'resolved',
@@ -164,7 +166,7 @@ export function applyConflictResolution(
       oldSkill: { ...oldSkill, status: 'deprecated', updatedAt: now },
       newSkill: {
         ...newSkill,
-        status: 'verified',
+        status: 'candidate', reviewedAt: undefined,
         confidence: Math.min(1, Number((newSkill.confidence + 0.1).toFixed(2))),
         updatedAt: now,
       },
@@ -174,7 +176,7 @@ export function applyConflictResolution(
   if (action === 'keep_old') {
     return {
       conflict: nextConflict,
-      oldSkill: { ...oldSkill, status: 'verified', updatedAt: now },
+      oldSkill: { ...oldSkill, updatedAt: now },
       newSkill: { ...newSkill, status: 'deprecated', updatedAt: now },
     };
   }
@@ -187,7 +189,7 @@ export function applyConflictResolution(
         ...newSkill,
         resolution: `${newSkill.resolution} (Merged context: ${oldSkill.resolution})`,
         evidence: [...oldSkill.evidence, ...newSkill.evidence],
-        status: 'verified',
+        status: 'candidate', reviewedAt: undefined,
         confidence: Math.min(1, Number((Math.max(oldSkill.confidence, newSkill.confidence) + 0.1).toFixed(2))),
         updatedAt: now,
       },

@@ -10,6 +10,7 @@ export interface TraceEvent {
   kind: TraceEventKind;
   content: string;
   toolName?: string;
+  toolCallId?: string;
   command?: string;
   filePaths?: string[];
   exitCode?: number;
@@ -39,6 +40,7 @@ export interface ScarEpisode {
   touchedFiles: string[];
   failedCommands: string[];
   passedCommands: string[];
+  chain?: { failed: string; edits: string[]; retried: string };
   events: TraceEvent[];
   createdAt: string;
 }
@@ -49,12 +51,15 @@ export interface CodeAnchor {
   symbol?: string;
   dependency?: string;
   contentHash: string;
+  contract?: string;
 }
 
 export type SkillCategory = 'bugfix' | 'workflow' | 'architecture' | 'tooling' | 'preference';
 export type SkillStatus = 'candidate' | 'conflict' | 'verified' | 'stale' | 'deprecated';
 
 export interface ExperienceIR {
+  /** Explicit approval is required even for pre-0.5 verified rows. */
+  reviewedAt?: string;
   id: string;
   slug: string;
   category: SkillCategory;
@@ -100,9 +105,10 @@ export type AnchorHealthStatus = 'ok' | 'drifted' | 'stale';
 export interface DoctorAnchorResult {
   anchor: CodeAnchor;
   status: AnchorHealthStatus;
-  code: 'OK' | 'CONTENT_DRIFT' | 'MISSING_FILE' | 'MISSING_SYMBOL' | 'MISSING_DEPENDENCY' | 'DEPENDENCY_CHANGED';
+  code: 'OK' | 'CONTENT_DRIFT' | 'TYPE_DRIFT' | 'TYPE_UNAVAILABLE' | 'MISSING_FILE' | 'MISSING_SYMBOL' | 'MISSING_DEPENDENCY' | 'DEPENDENCY_CHANGED';
   message: string;
   currentHash?: string;
+  currentContract?: string;
   suggestedSymbol?: string;
 }
 
@@ -127,7 +133,6 @@ export interface EvalAttemptResult {
   passed: boolean;
   exitCode: number;
   durationMs: number;
-  tokensUsed: number;
   outputExcerpt: string;
 }
 
@@ -137,22 +142,18 @@ export interface EvalTaskResult {
   verificationCmd: string;
   baseline: EvalAttemptResult;
   compiled: EvalAttemptResult;
-  tokenSavedPct: number;
   verdict: 'improved' | 'neutral' | 'regressed';
 }
 
 export interface EvalRunReport {
   id: string;
-  mode: 'replay' | 'llm';
-  model?: string;
+  mode: 'replay';
+  schema: 2;
   createdAt: string;
   totalTasks: number;
   baselinePassRate: number;
   compiledPassRate: number;
   passRateLiftPct: number;
-  baselineAvgTokens: number;
-  compiledAvgTokens: number;
-  avgTokenSavedPct: number;
   results: EvalTaskResult[];
 }
 

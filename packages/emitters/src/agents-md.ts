@@ -6,7 +6,7 @@ const START_MARKER = '<!-- scarc:start (auto-generated — do not edit inside th
 const END_MARKER = '<!-- scarc:end -->';
 
 function buildManagedBlock(experiences: ExperienceIR[]): string {
-  const active = experiences.filter((e) => e.status === 'verified' || e.status === 'candidate');
+  const active = experiences.filter((e) => e.status === 'verified' && e.reviewedAt);
   const rows = active.map(
     (e) =>
       `- **\`${e.slug}\`** (${e.category}, confidence ${e.confidence}): ${e.trigger.intent} -> See \`.agents/skills/${e.slug}/SKILL.md\``,
@@ -59,7 +59,7 @@ export function emitCursorRules(experiences: ExperienceIR[], projectRoot: string
   const rulesDir = path.join(projectRoot, '.cursor', 'rules');
   fs.mkdirSync(rulesDir, { recursive: true });
   const targetPath = path.join(rulesDir, 'scarc.mdc');
-  const active = experiences.filter((e) => e.status === 'verified' || e.status === 'candidate');
+  const active = experiences.filter((e) => e.status === 'verified' && e.reviewedAt);
 
   const content = [
     '---',

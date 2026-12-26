@@ -1,3 +1,4 @@
+import { readContract } from './contracts.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -147,6 +148,7 @@ export function buildAnchorsForSkill(
         kind: 'symbol',
         filePath: relNorm,
         symbol: matched.name,
+        contract: readContract(projectRoot, abs, matched.name),
         contentHash: matched.contentHash,
       });
     } else {

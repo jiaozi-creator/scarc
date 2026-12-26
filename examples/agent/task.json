@@ -1,0 +1,10 @@
+{
+  "task": "request-defaults",
+  "instruction": "Implement requestDefaults in the provided module. Return a fresh object with the project default HTTP client and package manager. Preserve the exported function name and the client and manager keys.",
+  "files": [
+    "examples/agent/defaults.cjs"
+  ],
+  "check": "examples/agent/accept.cjs",
+  "trials": 2,
+  "turns": 2
+}

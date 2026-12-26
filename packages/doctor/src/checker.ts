@@ -1,3 +1,4 @@
+import { readContract } from './contracts.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -103,13 +104,20 @@ export function checkAnchor(projectRoot: string, anchor: CodeAnchor): DoctorAnch
         suggestedSymbol: suggested,
       };
     }
+    const contract = readContract(projectRoot, abs, anchor.symbol);
+    if (anchor.contract && !contract)
+      return { anchor, status: 'stale', code: 'TYPE_UNAVAILABLE', message: 'Could not resolve ' + anchor.symbol };
+    if (anchor.contract && contract !== anchor.contract) {
+      return { anchor, status: 'drifted', code: 'TYPE_DRIFT', currentHash: found.contentHash,
+        currentContract: contract, message: anchor.symbol + ' · ' + anchor.contract + ' → ' + contract };
+    }
     if (found.contentHash !== anchor.contentHash) {
       return {
         anchor,
         status: 'drifted',
         code: 'CONTENT_DRIFT',
         message: `Symbol "${anchor.symbol}" body changed in ${anchor.filePath}`,
-        currentHash: found.contentHash,
+        currentHash: found.contentHash, currentContract: contract,
       };
     }
     return {
@@ -117,6 +125,7 @@ export function checkAnchor(projectRoot: string, anchor: CodeAnchor): DoctorAnch
       status: 'ok',
       code: 'OK',
       message: `Symbol "${anchor.symbol}" intact`,
+      currentContract: contract,
       currentHash: found.contentHash,
     };
   }
@@ -205,8 +214,12 @@ export function healSkillsFromDoctor(
     const nextAnchors: CodeAnchor[] = [];
 
     for (const res of sr.anchors) {
-      if (res.status === 'drifted' && res.currentHash) {
-        nextAnchors.push({ ...res.anchor, contentHash: res.currentHash });
+      if (res.status === 'ok' && !res.anchor.contract && res.currentContract) {
+        nextAnchors.push({ ...res.anchor, contract: res.currentContract });
+        changed = true;
+        healedAnchors++;
+      } else if (res.status === 'drifted' && res.currentHash) {
+        nextAnchors.push({ ...res.anchor, contentHash: res.currentHash, contract: res.currentContract ?? res.anchor.contract });
         healedAnchors += 1;
         changed = true;
       } else if (res.status === 'stale' && adoptRenames && res.suggestedSymbol) {
@@ -216,6 +229,7 @@ export function healSkillsFromDoctor(
           nextAnchors.push({
             ...res.anchor,
             symbol: sym.name,
+            contract: readContract(projectRoot, abs, sym.name),
             contentHash: sym.contentHash,
           });
           healedAnchors += 1;
@@ -230,11 +244,12 @@ export function healSkillsFromDoctor(
       }
     }
 
-    if (changed) {
+    if (changed || stillStale) {
       updatedSkills.push({
         ...skill,
         anchors: nextAnchors,
-        status: stillStale ? 'stale' : skill.status === 'stale' ? 'verified' : skill.status,
+        reviewedAt: undefined,
+        status: skill.status === 'conflict' ? 'conflict' : stillStale ? 'stale' : 'candidate',
         updatedAt: new Date().toISOString(),
       });
     }

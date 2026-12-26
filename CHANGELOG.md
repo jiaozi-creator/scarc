@@ -2,6 +2,22 @@
 
 All notable changes to **scarc** are documented in this file.
 
+## [0.6.0] - Unreleased
+
+- Introduce opt-in, model-backed paired experiments with a held-out Node check and usage logs.
+- Match tool results by invocation ID, track concurrent failures and expose retry chains.
+- Rank published guidance by query and path within an explicit UTF-8 budget.
+- Compare TypeChecker contracts and inferred return types across project edits.
+- Redesign Studio around the review queue, evidence, context selection and experiment summaries.
+
+## [0.5.0] - Unreleased
+
+- Compile drafts locally, inspect with review, approve or withdraw explicitly. Run sync when migrating.
+- Require the original failed command to succeed after edits for error recovery.
+- Replace synthetic token estimates and promotion with approved Node script replay.
+- Summarize external matched Agent runs via results. No Agent performance claims are bundled.
+- Package compiled JavaScript and Studio assets. Require Node 22.13+.
+
 ## [0.4.3] - 2026-12-24
 
 ### Added

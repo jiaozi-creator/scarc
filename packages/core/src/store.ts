@@ -183,7 +183,7 @@ export class ScarcStore {
 
   listEvalRuns(limit = 20): EvalRunReport[] {
     const rows = this.db
-      .prepare('SELECT payload FROM eval_runs ORDER BY created_at DESC LIMIT ?')
+      .prepare(`SELECT payload FROM eval_runs WHERE json_extract(payload, '$.schema') = 2 ORDER BY created_at DESC LIMIT ?`)
       .all(limit) as Array<{ payload: string }>;
     return rows.map((r) => JSON.parse(r.payload) as EvalRunReport);
   }

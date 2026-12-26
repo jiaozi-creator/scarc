@@ -5,7 +5,6 @@ import {
   type ScarEpisode,
   type ScarcStore,
 } from '../../core/src/index.js';
-import { emitSkillPackage, emitTargetIndexes } from '../../emitters/src/index.js';
 import { detectSkillConflicts } from './conflict.js';
 import { compileEpisodeWithLlm } from './llm.js';
 import { compileEpisodeOffline } from './offline.js';
@@ -34,6 +33,14 @@ export async function compileEpisodes(
   const emittedFiles: string[] = [];
   let usedLlmCount = 0;
 
+  const byId = new Map(store.listSkills().map(skill => [skill.id, skill]));
+  const bySlug = new Map([...byId.values()].map(skill => [skill.slug, skill]));
+  function save(skill: ExperienceIR) {
+    store.upsertSkill(skill);
+    byId.set(skill.id, skill);
+    bySlug.set(skill.slug, skill);
+  }
+
   for (const ep of episodes) {
     if (ep.signalScore < config.minSignalScore) continue;
     store.upsertEpisode(ep);
@@ -47,9 +54,10 @@ export async function compileEpisodes(
       candidate = compileEpisodeOffline(ep, projectRoot);
     }
 
-    const existingAll = store.listSkills();
-    const sameSlug = existingAll.find((s) => s.slug === candidate.slug && s.status !== 'deprecated');
-
+    candidate = { ...candidate, status: 'candidate', reviewedAt: undefined };
+    const known = byId.get(candidate.id);
+    if (known?.evidence.some(e => e.episodeId === ep.id)) continue;
+    const sameSlug = known ?? bySlug.get(candidate.slug);
     if (sameSlug) {
       const sameGuidance =
         sameSlug.resolution.toLowerCase() === candidate.resolution.toLowerCase();
@@ -62,21 +70,18 @@ export async function compileEpisodes(
           evidence: hasEp ? sameSlug.evidence : [...sameSlug.evidence, ...candidate.evidence],
           updatedAt: new Date().toISOString(),
         };
-        store.upsertSkill(reinforced);
-        const emitted = emitSkillPackage(reinforced, projectRoot, config.skillsDir, config.maxSkillLines);
-        emittedFiles.push(emitted.skillMdPath);
+        save(reinforced);
         compiledSkills.push(reinforced);
         continue;
       } else {
-        // Make slug unique so both old and new can participate in Knowledge Diff
-        candidate = {
-          ...candidate,
-          slug: `${candidate.slug}-v2`,
-        };
+        let version = 2;
+        while (bySlug.has(candidate.slug + '-v' + version)) version++;
+        const slug = candidate.slug + '-v' + version;
+        candidate = { ...candidate, slug, id: known ? candidate.id + '-v' + version : candidate.id };
       }
     }
 
-    const detected = detectSkillConflicts(candidate, existingAll);
+    const detected = detectSkillConflicts(candidate, [...byId.values()]);
     if (detected.length > 0) {
       candidate = { ...candidate, status: 'conflict' };
       for (const c of detected) {
@@ -85,19 +90,9 @@ export async function compileEpisodes(
       }
     }
 
-    store.upsertSkill(candidate);
-    const emitted = emitSkillPackage(candidate, projectRoot, config.skillsDir, config.maxSkillLines);
-    emittedFiles.push(emitted.skillMdPath);
+    save(candidate);
     compiledSkills.push(candidate);
   }
-
-  const indexPaths = emitTargetIndexes(
-    store.listSkills(),
-    projectRoot,
-    config.targets,
-    config.skillsDir,
-  );
-  emittedFiles.push(...indexPaths);
 
   return { compiledSkills, newConflicts, emittedFiles, usedLlmCount };
 }

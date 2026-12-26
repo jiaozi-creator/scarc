@@ -1,3 +1,5 @@
+import { recall } from './recall.js';
+import { activeSkills } from './publication.js';
 import readline from 'node:readline';
 import { loadConfig, ScarcStore } from '../../core/src/index.js';
 import { runDoctor } from '../../doctor/src/index.js';
@@ -24,7 +26,6 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        includeDeprecated: { type: 'boolean', description: 'Include deprecated skills (default false)' },
       },
     },
   },
@@ -46,6 +47,7 @@ const MCP_TOOLS = [
       type: 'object',
       required: ['query'],
       properties: {
+        file: { type: 'string' }, budget: { type: 'integer' }, limit: { type: 'integer' },
         query: { type: 'string', description: 'Search query (file path, library name, or error term)' },
       },
     },
@@ -74,7 +76,7 @@ export function handleMcpRequest(
       result: {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'scarc', version: '0.4.3' },
+        serverInfo: { name: 'scarc', version: '0.6.0' },
       },
     };
   }
@@ -96,11 +98,7 @@ export function handleMcpRequest(
 
     try {
       if (toolName === 'scarc_list_skills') {
-        const includeDep = Boolean(args.includeDeprecated);
-        const skills = store
-          .listSkills()
-          .filter((s) => includeDep || s.status !== 'deprecated')
-          .map((s) => ({
+        const skills = activeSkills(store).map((s) => ({
             slug: s.slug,
             status: s.status,
             category: s.category,
@@ -120,7 +118,7 @@ export function handleMcpRequest(
 
       if (toolName === 'scarc_get_skill') {
         const slug = String(args.slug ?? '');
-        const skill = store.getSkillBySlug(slug);
+        const skill = activeSkills(store).find(s => s.slug === slug);
         if (!skill) {
           return {
             jsonrpc: '2.0',
@@ -142,40 +140,19 @@ export function handleMcpRequest(
       }
 
       if (toolName === 'scarc_search_skills') {
-        const q = String(args.query ?? '').toLowerCase().trim();
-        const matches = store
-          .listSkills(['verified', 'candidate'])
-          .filter((s) => {
-            const hay = [
-              s.slug,
-              s.trigger.intent,
-              ...s.trigger.keywords,
-              ...s.trigger.fileGlobs,
-              s.antiPattern,
-              s.resolution,
-            ]
-              .join(' ')
-              .toLowerCase();
-            return q.split(/\s+/).some((tok) => tok && hay.includes(tok));
-          })
-          .map((s) => ({
-            slug: s.slug,
-            confidence: s.confidence,
-            antiPattern: s.antiPattern,
-            resolution: s.resolution,
-            verificationCmd: s.verificationCmd,
-          }));
+        const ranked = recall(activeSkills(store), String(args.query ?? ''), String(args.file ?? ''),
+          Number(args.budget ?? 800), Number(args.limit ?? 5));
         return {
           jsonrpc: '2.0',
           id,
           result: {
-            content: [{ type: 'text', text: JSON.stringify({ query: q, matches }, null, 2) }],
+            content: [{ type: 'text', text: ranked.context }],
           },
         };
       }
 
       if (toolName === 'scarc_doctor_status') {
-        const summary = runDoctor(projectRoot, store.listSkills(), config.skillsDir);
+        const summary = runDoctor(projectRoot, activeSkills(store), config.skillsDir);
         return {
           jsonrpc: '2.0',
           id,

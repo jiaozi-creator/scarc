@@ -67,9 +67,9 @@ export function loadCodexSessions(customDir?: string): SessionRecord[] {
                 filePaths: extractFilePathsFromText(text).valid,
               });
             }
-          } else if (itemType === 'function_call') {
+          } else if (itemType === 'function_call' || itemType === 'custom_tool_call') {
             const name = String(payload.name ?? 'shell');
-            const argsRaw = String(payload.arguments ?? '');
+            const argsRaw = String(payload.arguments ?? payload.input ?? '');
             let cmd: string | undefined;
             try {
               const parsed = JSON.parse(argsRaw) as Record<string, unknown>;
@@ -85,24 +85,26 @@ export function loadCodexSessions(customDir?: string): SessionRecord[] {
               sessionId,
               timestamp,
               kind: 'tool_call',
+              toolCallId: typeof payload.call_id === 'string' ? payload.call_id : undefined,
               toolName: name,
               command: cmd,
               content: cmd ?? argsRaw.slice(0, 600),
               filePaths: extractFilePathsFromText(argsRaw).valid,
             });
-          } else if (itemType === 'function_call_output') {
+          } else if (itemType === 'function_call_output' || itemType === 'custom_tool_call_output') {
             const outText = String(payload.output ?? '');
-            const exitMatch = outText.match(/Exit code[:\s]+(-?\d+)/i);
-            const exitCode = exitMatch ? Number(exitMatch[1]) : 0;
+            const exitMatch = outText.match(/(?:exit code|exited with code)[:\s]+(-?\d+)/i);
+            const exitCode = exitMatch ? Number(exitMatch[1]) : undefined;
             events.push({
               id: `${sessionId}_${idx++}`,
               source: 'codex',
               sessionId,
               timestamp,
               kind: 'tool_result',
+              toolCallId: typeof payload.call_id === 'string' ? payload.call_id : undefined,
               content: outText,
               exitCode,
-              isError: exitCode !== 0,
+              isError: exitCode !== undefined && exitCode !== 0,
               filePaths: extractFilePathsFromText(outText).valid,
             });
           }

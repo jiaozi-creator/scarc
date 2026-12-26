@@ -43,7 +43,7 @@ test('detects npm+axios -> pnpm+fetch conflict and resolves via supersede', () =
 
   const resolved = applyConflictResolution(conflicts[0], oldSkill, newSkill, 'supersede');
   assert.equal(resolved.oldSkill.status, 'deprecated');
-  assert.equal(resolved.newSkill.status, 'verified');
+  assert.equal(resolved.newSkill.status, 'candidate');
 });
 
 test('renders CJK mixed terminal boxes with perfectly aligned borders', () => {

@@ -103,6 +103,10 @@ test('extracts genuine error_recovery while dropping harness noise', () => {
       filePaths: ['src/auth.ts'],
     },
     {
+      id: 'rerun', source: 'claude-code', sessionId: 's1', timestamp: now,
+      kind: 'tool_call', toolName: 'bash', command: 'pnpm test', content: 'pnpm test',
+    },
+    {
       id: '5',
       source: 'claude-code',
       sessionId: 's1',
@@ -116,6 +120,9 @@ test('extracts genuine error_recovery while dropping harness noise', () => {
     },
   ];
 
+  const unrelated = events.map(e => e.id === 'rerun' ? { ...e, command: 'git status' } : e);
+  assert.equal(extractScarEpisodes(unrelated).episodes.length, 0);
+  assert.equal(extractScarEpisodes(events.filter(e => e.id !== 'rerun')).episodes.length, 0);
   const res = extractScarEpisodes(events);
   assert.equal(res.stats.harnessErrorsDropped, 1);
   assert.equal(res.episodes.length, 1);

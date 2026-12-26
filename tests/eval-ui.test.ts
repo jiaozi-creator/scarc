@@ -6,15 +6,17 @@ import path from 'node:path';
 import test from 'node:test';
 import { initProjectConfig, ScarcStore, type ExperienceIR } from '../packages/core/src/index.js';
 import { emitSkillPackage, handleMcpRequest } from '../packages/emitters/src/index.js';
-import { renderEvalBenchmarkSvg, runCounterfactualEval } from '../packages/eval/src/index.js';
+import { renderEvalBenchmarkSvg, runReplay } from '../packages/eval/src/index.js';
 import { startStudioServer } from '../packages/ui/src/index.js';
 
-test('runs counterfactual worktree eval, serves Studio API/SVG, and answers MCP JSON-RPC', async () => {
+test('runs paired package replay, serves Studio API/SVG, and answers MCP JSON-RPC', async () => {
   const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'scarc-eval-ui-'));
   try {
     fs.writeFileSync(
       path.join(tmpRepo, 'check.mjs'),
-      `process.exit(process.env.SCARC_SKILL_INJECTED === '1' ? 0 : 1);\n`,
+      `import fs from 'node:fs';
+const file = '.agents/skills/use-pnpm-rule/SKILL.md';
+process.exitCode = fs.existsSync(file) && fs.readFileSync(file,'utf8').includes('Use pnpm everywhere') ? 0 : 1;\n`,
       'utf8',
     );
     spawnSync('git', ['init'], { cwd: tmpRepo });
@@ -44,11 +46,12 @@ test('runs counterfactual worktree eval, serves Studio API/SVG, and answers MCP 
     store.upsertSkill(candidateSkill);
     emitSkillPackage(candidateSkill, tmpRepo, config.skillsDir, config.maxSkillLines);
 
-    const report = await runCounterfactualEval({
+    await assert.rejects(runReplay({ projectRoot: tmpRepo, config, skills: [candidateSkill], approvedCommands: [] }));
+    const report = await runReplay({
       projectRoot: tmpRepo,
       config,
       skills: store.listSkills(),
-      mode: 'replay',
+      approvedCommands: ['node check.mjs'],
     });
     store.saveEvalRun(report);
     store.close();
@@ -70,6 +73,12 @@ test('runs counterfactual worktree eval, serves Studio API/SVG, and answers MCP 
       const svgResp = await fetch(`${server.url}/api/evals/benchmark.svg`);
       assert.equal(svgResp.status, 200);
 
+      assert.equal((await fetch(server.url + '/api/evals/run', { method: 'POST' })).status, 403);
+      const approve = await fetch(server.url + '/api/skills/' + candidateSkill.id, {
+        method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"action":"approve"}',
+      });
+      assert.equal(approve.status, 200);
+      assert.ok((await approve.json() as {skill: ExperienceIR}).skill.reviewedAt);
       const patchResp = await fetch(`${server.url}/api/skills/${candidateSkill.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
@@ -83,7 +92,7 @@ test('runs counterfactual worktree eval, serves Studio API/SVG, and answers MCP 
         method: 'tools/call',
         params: { name: 'scarc_list_skills', arguments: {} },
       });
-      assert.ok(mcpList?.result && JSON.stringify(mcpList.result).includes('use-pnpm-rule'));
+      assert.ok(mcpList?.result && !JSON.stringify(mcpList.result).includes('use-pnpm-rule'));
     } finally {
       await server.close();
     }

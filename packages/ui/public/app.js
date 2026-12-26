@@ -1,5 +1,5 @@
 const state = {
-  tab: 'conflicts',
+  tab: 'home',
   overview: null,
   skills: [],
   selectedSkillId: null,
@@ -70,7 +70,7 @@ function renderChrome() {
     <div class="metric-chip">Active Skills <strong>${ov.counts.activeSkills}</strong></div>
     <div class="metric-chip">Open Conflicts <strong>${ov.counts.openConflicts}</strong></div>
     <div class="metric-chip">AST Alerts <strong>${ov.counts.staleSkills + ov.counts.driftedSkills}</strong></div>
-    <div class="metric-chip">Eval Pass@1 <strong>${ov.latestEval ? ov.latestEval.compiledPassRate + '%' : 'N/A'}</strong></div>
+    <div class="metric-chip">Agent runs <strong>${ov.experiments.length}</strong></div>
   `;
 }
 
@@ -137,6 +137,7 @@ function renderSkills(el) {
   }
   const selected = state.skills.find((s) => s.id === state.selectedSkillId) || state.skills[0];
   el.innerHTML = `
+    <input type="search" id="filter" placeholder="Filter rules by name or status" aria-label="Filter rules">
     <div class="split">
       <div>
         ${state.skills
@@ -158,23 +159,41 @@ function renderSkills(el) {
           <span class="tag ${selected.status === 'verified' ? 'tag-ok' : selected.status === 'stale' ? 'tag-bad' : 'tag-warn'}">${esc(selected.status)}</span>
         </div>
         <div style="margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,0.02);">
-          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;font-weight:600;">Quick Edit Rule (live re-emits SKILL.md &amp; AGENTS.md)</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;font-weight:600;">Saving edits withdraws the published rule until approved again.</div>
           <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;">Anti-Pattern</label>
           <input id="edit-anti" value="${esc(selected.antiPattern)}" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:#080c14;color:var(--text);font-family:var(--mono);font-size:12px;margin-bottom:8px;"/>
-          <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;">Verified Resolution</label>
+          <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;">Proposed guidance</label>
           <input id="edit-res" value="${esc(selected.resolution)}" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:#080c14;color:var(--text);font-family:var(--mono);font-size:12px;margin-bottom:8px;"/>
           <label style="display:block;font-size:11px;color:var(--muted);margin-bottom:4px;">Verification Command</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <input id="edit-cmd" value="${esc(selected.verificationCmd || '')}" style="flex:1;min-width:220px;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:#080c14;color:var(--text);font-family:var(--mono);font-size:12px;"/>
-            <button id="btn-save-skill" class="btn btn-green">Save &amp; Re-emit</button>
+            <button id="btn-save-skill" class="btn btn-green">Save as draft</button>
+            <button id="btn-review" class="btn btn-secondary">${selected.reviewedAt && selected.status === 'verified' ? 'Withdraw' : 'Approve saved rule'}</button>
           </div>
         </div>
+        <details><summary>Evidence · ${selected.evidence.length} linked episodes</summary>
+        ${selected.evidence.map(ref => {
+          const ep = state.episodes.find(x => x.id === ref.episodeId);
+          return '<p>' + esc(ref.source) + ' · ' + esc(ref.episodeId) + '</p><pre class="code">' +
+            esc(ep?.summaryHint || ref.excerpt || 'Stored in the local database') + '</pre>';
+        }).join('')}</details>
         <h4 style="margin:14px 0 8px;font-size:13px;color:var(--muted);">.agents/skills/${esc(selected.slug)}/SKILL.md</h4>
         <pre class="code">${esc(selected.markdown)}</pre>
       </div>
     </div>
   `;
 
+  document.getElementById('btn-review')?.addEventListener('click', async () => {
+    const action = selected.reviewedAt && selected.status === 'verified' ? 'revoke' : 'approve';
+    if (!confirm(action + ' saved rule ' + selected.slug + '? Unsaved changes are excluded.')) return;
+    try {
+      await api('/api/skills/' + encodeURIComponent(selected.id), { method: 'PATCH', body: JSON.stringify({ action }) });
+      await loadAll();
+    } catch (err) { showToast(err.message); }
+  });
+  document.getElementById('filter').oninput = event => {
+    el.querySelectorAll('.skill-item').forEach(item => item.hidden = !item.textContent.toLowerCase().includes(event.target.value.toLowerCase()));
+  };
   const saveBtn = document.getElementById('btn-save-skill');
   if (saveBtn) {
     saveBtn.addEventListener('click', async () => {
@@ -187,7 +206,7 @@ function renderSkills(el) {
             verificationCmd: document.getElementById('edit-cmd').value,
           }),
         });
-        showToast(`Saved ${selected.slug} and refreshed SKILL.md + AGENTS.md`);
+        showToast(`Saved ${selected.slug} as draft`);
         await loadAll();
       } catch (e) {
         showToast(`Save error: ${e.message}`);
@@ -217,7 +236,7 @@ function renderEpisodes(el) {
               <td style="font-family:var(--mono);color:var(--cyan);">${ep.signalScore.toFixed(2)}</td>
               <td><span class="tag tag-warn">${esc(ep.signalType)}</span></td>
               <td>${esc(ep.source)}</td>
-              <td>${esc(ep.summaryHint)}</td>
+              <td>${esc(ep.summaryHint)}${ep.chain ? '<details><summary>Call chain</summary><code>' + esc([ep.chain.failed,...ep.chain.edits,ep.chain.retried].join(' → ')) + '</code></details>' : ''}</td>
               <td style="font-family:var(--mono);font-size:11px;color:var(--muted);">${esc((ep.touchedFiles || []).join(', '))}</td>
             </tr>`,
             )
@@ -272,19 +291,23 @@ function renderDoctor(el) {
 function renderEvals(el) {
   const latest = state.evals[0];
   el.innerHTML = `
+    <div class="card"><h3>Agent A/B runs</h3>
+    ${state.overview.experiments.length ? state.overview.experiments.map(x =>
+      `<div class="run"><strong>${esc(x.task)}</strong> · ${esc(x.model)} · ${esc(x.pairs)} pairs
+      <p>Baseline ${esc(x.baselinePassPct)}% → Skill ${esc(x.skillPassPct)}% · ${esc(x.regressions)} regressions · Token savings ${x.tokenSavingsPct == null ? 'unavailable' : esc(x.tokenSavingsPct)+'%'}</p></div>`).join('')
+      : '<p>No completed runs. Use the CLI to authorize a model and a held-out check.</p><code>scarc agent-eval task.json --skill SLUG --model MODEL --execute</code>'}</div>
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-        <h3 style="margin:0;">Counterfactual Worktree A/B Eval Lab</h3>
+        <h3 style="margin:0;">Paired command replay · no Agent or token measurements</h3>
         <div style="display:flex;gap:8px;">
-          <button id="btn-run-eval" class="btn btn-green">Run Counterfactual Eval</button>
-          <button id="btn-copy-md" class="btn btn-secondary">Copy README Benchmark Markdown</button>
+          <button id="btn-copy-md" class="btn btn-secondary">Copy replay report</button>
         </div>
       </div>
       ${
         latest
           ? `<div style="margin:10px 0 16px;"><img src="/api/evals/benchmark.svg?t=${Date.now()}" alt="scarc benchmark chart" style="max-width:100%;border-radius:12px;display:block;"/></div>
              <table class="data-table">
-               <thead><tr><th>Skill</th><th>Command</th><th>Baseline</th><th>+ Skill</th><th>Token Delta</th><th>Verdict</th></tr></thead>
+               <thead><tr><th>Skill</th><th>Command</th><th>Baseline</th><th>+ Skill</th><th>Verdict</th></tr></thead>
                <tbody>
                  ${latest.results
                    .map(
@@ -292,30 +315,18 @@ function renderEvals(el) {
                    <tr>
                      <td style="font-family:var(--mono);">${esc(r.skillSlug)}</td>
                      <td><code>${esc(r.verificationCmd)}</code></td>
-                     <td><span class="tag ${r.baseline.passed ? 'tag-ok' : 'tag-bad'}">${r.baseline.passed ? 'PASS' : 'FAIL'}</span> (${r.baseline.tokensUsed}t)</td>
-                     <td><span class="tag ${r.compiled.passed ? 'tag-ok' : 'tag-bad'}">${r.compiled.passed ? 'PASS' : 'FAIL'}</span> (${r.compiled.tokensUsed}t)</td>
-                     <td style="font-family:var(--mono);color:var(--cyan);">${r.tokenSavedPct >= 0 ? '-' : '+'}${Math.abs(r.tokenSavedPct)}%</td>
+                     <td><span class="tag ${r.baseline.passed ? 'tag-ok' : 'tag-bad'}">${r.baseline.passed ? 'PASS' : 'FAIL'}</span></td>
+                     <td><span class="tag ${r.compiled.passed ? 'tag-ok' : 'tag-bad'}">${r.compiled.passed ? 'PASS' : 'FAIL'}</span></td>
                      <td><strong>${esc(r.verdict.toUpperCase())}</strong></td>
                    </tr>`,
                    )
                    .join('')}
                </tbody>
              </table>`
-          : `<p style="color:var(--muted)">No counterfactual eval runs yet. Click "Run Counterfactual Eval" to benchmark your skills inside isolated git worktrees.</p>`
+          : `<p style="color:var(--muted)">Run scarc eval --allow-command "node check.mjs" in a trusted project.</p>`
       }
     </div>
   `;
-
-  document.getElementById('btn-run-eval').addEventListener('click', async () => {
-    try {
-      showToast('Running isolated worktree A/B eval...');
-      await api('/api/evals/run', { method: 'POST', body: '{}' });
-      showToast('Counterfactual eval finished!');
-      await loadAll();
-    } catch (e) {
-      showToast(`Eval error: ${e.message}`);
-    }
-  });
 
   document.getElementById('btn-copy-md').addEventListener('click', async () => {
     if (!state.latestMarkdown) return showToast('Run an eval first.');
@@ -324,13 +335,84 @@ function renderEvals(el) {
   });
 }
 
+function renderHome(el) {
+  const { counts } = state.overview;
+  const drafts = state.skills.filter(s => s.status === 'candidate' || (s.status === 'verified' && !s.reviewedAt));
+  const items = drafts.length ? drafts : state.skills.filter(s => s.status !== 'deprecated');
+  const stats = [['Published',counts.activeSkills,'skills'],['Review queue',drafts.length,'skills'],
+    ['Open conflicts',counts.openConflicts,'conflicts'],['Code alerts',counts.staleSkills + counts.driftedSkills,'doctor']];
+  const total = state.skills.length;
+  const pct = total ? Math.round(counts.activeSkills / total * 100) : 0;
+  el.innerHTML = `
+    <header class="intro"><div><div class="kicker">PROJECT OVERVIEW</div><h1>Knowledge review</h1>
+      <p>Check the evidence behind each rule before sharing it with your coding assistant.</p></div>
+      <button class="btn btn-green" data-go="recall">Try context lab ↗</button></header>
+    <div class="stats">${stats.map(([label,n,tab]) => `<button data-go="${tab}"><span>${label} ↗</span><b>${n}</b></button>`).join('')}</div>
+    <div class="dashboard">
+      <div class="column"><section class="card"><h3>${drafts.length ? 'Awaiting review' : 'Project rules'}</h3>
+        ${items.slice(0,7).map(s => `<button class="row" data-go="skills" data-id="${esc(s.id)}">
+          <span><strong>${esc(s.slug)}</strong><small>${esc(s.resolution)}</small></span>
+          <span class="tag ${s.reviewedAt && s.status === 'verified' ? 'tag-ok':'tag-warn'}">${esc(s.status === 'verified' && !s.reviewedAt ? 'unreviewed' : s.status)}</span>
+          <span>→</span></button>`).join('') || '<p>No rules yet. Start with an offline preview.</p><pre class="code">scarc compile --git --dry-run</pre>'}
+        <button class="btn" data-go="skills">View library →</button>
+      </section>
+      <section class="card"><h3>Recent evidence</h3>
+      ${state.episodes.slice(0,3).map(ep => `<button class="row" data-go="episodes">
+        <span><strong>${esc(ep.summaryHint)}</strong><small>${esc(ep.source)} · ${esc(ep.signalType.replaceAll('_',' '))}</small></span>
+        <span class="tag tag-ok">${ep.chain ? 'ID linked' : 'trace'}</span></button>`).join('') || '<p>Scan a coding session to inspect evidence here.</p>'}</section></div>
+      <aside><div class="card"><h3>Publication status</h3><div class="ring" style="--share:${pct}%"><b>${pct}%</b></div>
+        <p class="center">${counts.activeSkills} of ${total} rules published</p></div>
+        <button class="dark" data-go="episodes"><span>Evidence log ↗</span><b>${state.episodes.length} recent traces</b>
+        <small>Inspect calls, edits and retries</small></button></aside>
+    </div>`;
+  el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+    if (b.dataset.id) state.selectedSkillId = b.dataset.id;
+    document.querySelector('[data-tab="'+b.dataset.go+'"]').click();
+  });
+}
+
+function renderRecall(el) {
+  el.innerHTML = `<form class="card" id="retrieval"><h3>Build a task context</h3>
+    <p>Rank published guidance by task and file. Complete rules must fit the UTF-8 byte budget.</p>
+    <label>Task<input name="query" placeholder="Fix a failing database test"></label>
+    <div class="fields"><label>Project file<input name="file" placeholder="src/db/pool.ts"></label>
+      <label>Bytes<input name="budget" type="number" min="0" max="100000" value="800" required></label>
+      <label>Top K<input name="limit" type="number" min="1" max="50" value="5" required></label></div>
+    <button class="btn btn-green">Rank skills →</button></form>
+    <div id="output" aria-live="polite"></div>`;
+  el.querySelector('form').onsubmit = async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.target));
+    try {
+      const data = await api('/api/recall',{method:'POST',body:JSON.stringify(values)});
+      const output = el.querySelector('#output');
+      if (!output) return;
+      output.innerHTML = `<section class="card"><h3>${data.matches.length} selected · ${data.used} / ${data.budget} bytes</h3>
+        <progress max="${data.budget || 1}" value="${data.used}"></progress>
+        ${data.matches.map(m => `<p><b>${esc(m.slug)}</b> · score ${m.score} · ${m.cost} bytes · ${m.scope?'path match ':''}${esc(m.hits.join(', '))}</p>`).join('')}
+        <p>${data.omitted} omitted by limits</p>
+        <pre class="code">${esc(data.context || 'No rules fit. Check the task, approval status and budget.')}</pre>
+        <button id="copy" class="btn" ${data.context?'':'disabled'}>Copy context</button></section>`;
+      output.querySelector('#copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(data.context); showToast('Context copied'); }
+        catch { showToast('Select the context to copy it manually.'); }
+      };
+    } catch (err) { showToast(err.message); }
+  };
+}
+
 function renderView() {
   const root = document.getElementById('view-root');
-  if (state.tab === 'conflicts') renderConflicts(root);
+  if (!state.overview) return;
+  if (state.tab === 'home') renderHome(root);
+  else if (state.tab === 'recall') renderRecall(root);
+  else if (state.tab === 'conflicts') renderConflicts(root);
   else if (state.tab === 'skills') renderSkills(root);
   else if (state.tab === 'episodes') renderEpisodes(root);
   else if (state.tab === 'doctor') renderDoctor(root);
   else if (state.tab === 'evals') renderEvals(root);
+  const names = { skills:'Skill library', conflicts:'Rule conflicts', episodes:'Execution traces', doctor:'Code health', recall:'Context lab', evals:'Experiments' };
+  if (names[state.tab]) root.insertAdjacentHTML('afterbegin', '<h1>' + names[state.tab] + '</h1>');
 }
 
 document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -342,5 +424,5 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
   });
 });
 
-document.getElementById('btn-refresh').addEventListener('click', loadAll);
+document.getElementById('btn-refresh').addEventListener('click', () => loadAll().catch(err => showToast(err.message)));
 loadAll().catch((e) => showToast(e.message));

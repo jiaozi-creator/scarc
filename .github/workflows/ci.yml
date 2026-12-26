@@ -25,3 +25,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm demo
+      - run: npm run build
+      - run: node bin/scarc.mjs help
+      - run: npm pack --ignore-scripts
